@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Irikur Sub-District Kalolsavam 2026–27 | Live Portal</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 12px; max-width: 1100px; margin: auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    h1 { font-size: 1.25rem; color: var(--accent); }
+    .meta { font-size: 0.82rem; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    input[type="search"] { flex: 1; min-width: 220px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+    button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+    button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { background: #0b1120; color: var(--accent); position: sticky; top: 0; }
+    tr:nth-child(even) { background: rgba(255,255,255,0.02); }
+    .empty { padding: 24px; text-align: center; color: var(--muted); }
+    footer { margin-top: 16px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Irikur Sub-District Kalolsavam 2026–27</h1>
+      <div class="meta" id="syncTime">Loading status...</div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button onclick="loadData(true)">↻ Refresh</button>
+      <button onclick="exportCSV()">⬇ Export CSV</button>
+    </div>
+  </header>
+
+  <div class="controls">
+    <input type="search" id="searchBox" placeholder="Search school name, code, or item..." oninput="renderTable()" />
+  </div>
+
+  <div class="tabs" id="categoryTabs"></div>
+
+  <div class="table-wrap" id="tableContainer">
+    <div class="empty">Loading portal data...</div>
+  </div>
+
+  <footer>
+    Companion dashboard synced from <a href="https://ulsavam.kite.kerala.gov.in/2026/subdistrict-kalolsavam-2026/index.php/home/subdistrictHome/134/R0hKV0NVM1BiRGd2OGM5U1Z3YloyZz09" target="_blank">Official KITE Ulsavam Portal</a>.
+  </footer>
+
+  <script>
+    let portalData = null;
+    let activeCategory = "";
+
+    async function loadData(force = false) {
+      try {
+        const res = await fetch("data.json?t=" + Date.now());
+        portalData = await res.json();
+        localStorage.setItem("kalolsavam_cache", JSON.stringify(portalData));
+      } catch (e) {
+        const cached = localStorage.getItem("kalolsavam_cache");
+        if (cached) portalData = JSON.parse(cached);
+      }
+      if (!portalData) return;
+
+      document.getElementById("syncTime").textContent = `Last Synced: ${portalData.last_updated} • Sub-District: ${portalData.subdistrict}`;
+      const cats = Object.keys(portalData.categories || {});
+      if (!activeCategory && cats.length) activeCategory = cats[0];
+      renderTabs(cats);
+      renderTable();
+    }
+
+    function renderTabs(cats) {
+      const container = document.getElementById("categoryTabs");
+      container.innerHTML = cats.map(c =>
+        `<button class="${c === activeCategory ? 'active' : ''}" onclick="selectTab('${c}')">${c}</button>`
+      ).join("");
+    }
+
+    function selectTab(cat) {
+      activeCategory = cat;
+      renderTabs(Object.keys(portalData.categories || {}));
+      renderTable();
+    }
+
+    function renderTable() {
+      const container = document.getElementById("tableContainer");
+      const query = document.getElementById("searchBox").value.toLowerCase().trim();
+      const rows = (portalData?.categories?.[activeCategory]?.schools) || [];
+
+      if (!rows.length) {
+        container.innerHTML = `<div class="empty">Results / points not published yet for <strong>${activeCategory}</strong>.</div>`;
+        return;
+      }
+
+      const headers = rows[0].cols ? rows[0].cols.map((_, i) => `Col ${i + 1}`) : Object.keys(rows[0]);
+      const filtered = rows.filter(r => JSON.stringify(r).toLowerCase().includes(query));
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="empty">No matching schools found for "${query}".</div>`;
+        return;
+      }
+
+      const thead = `<tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>`;
+      const tbody = filtered.map(r => {
+        const vals = r.cols ? r.cols : headers.map(h => r[h] ?? "");
+        return `<tr>${vals.map(v => `<td>${v}</td>`).join("")}</tr>`;
+      }).join("");
+
+      container.innerHTML = `<table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`;
+    }
+
+    function exportCSV() {
+      const rows = (portalData?.categories?.[activeCategory]?.schools) || [];
+      if (!rows.length) return alert("No data available to export yet.");
+      const headers = rows[0].cols ? rows[0].cols.map((_, i) => `Col_${i+1}`) : Object.keys(rows[0]);
+      const csv = [
+        headers.join(","),
+        ...rows.map(r => (r.cols || headers.map(h => r[h] ?? "")).map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      ].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Irikur_${activeCategory.replace(/\s+/g, "_")}.csv`;
+      a.click();
+    }
+
+    loadData();
+    setInterval(loadData, 120000); // Auto-refresh every 2 minutes
+  </script>
+</body>
+</html>
